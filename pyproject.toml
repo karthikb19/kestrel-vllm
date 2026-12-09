@@ -1,0 +1,57 @@
+[project]
+name = "kestrel-vllm"
+version = "0.1.0"
+description = "vLLM plugin that serves Kestrel, a 3 x KDA + 1 x NoPE-attention speculative-decoding drafter for Qwen3-4B."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+# No torch pin: vLLM brings the torch it was built against.
+dependencies = [
+    "pydantic>=2.10",
+    "torch",
+]
+
+[project.optional-dependencies]
+# 13.5.79 compilers break flashinfer 0.7.3's JIT build against its CUDA 13.3 cccl headers.
+vllm = [
+    "vllm==0.34.0",
+    "nvidia-cuda-nvcc==13.5.37",
+    "nvidia-cuda-crt==13.5.37",
+    "nvidia-nvvm==13.5.37",
+    "nvidia-nvjitlink==13.5.37",
+]
+
+[project.entry-points."vllm.general_plugins"]
+kestrel_kda_nope = "kestrel_vllm.register:register"
+
+[build-system]
+requires = ["uv_build>=0.9.24,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "kestrel_vllm"
+
+[dependency-groups]
+dev = [
+    "huggingface-hub>=1.0",
+    "modal>=1.6.3",
+    "pytest>=9.2.0",
+    "ruff>=0.17.3",
+    "torch==2.14.0",  # vllm 0.34.0's pin, so CPU tests run the served torch
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "infra", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "--strict-markers"]
