@@ -94,47 +94,62 @@ GhApi = Callable[[str], object]
 FetchJson = Callable[[str], object]
 
 
+def commit_of(prompt_id: str) -> RepoCommit:
+    """The repo and commit a code-tau prompt was cut from."""
+    match = CODE_TAU_ID.match(prompt_id)
+    if match is None:
+        raise NoticeError(f"{prompt_id!r} is not a code-tau id")
+    return RepoCommit(f"{match.group(1)}/{match.group(2)}", prompt_id.rsplit("@", 1)[1])
+
+
 def code_tau_commits(prompt_ids: Iterable[str]) -> list[RepoCommit]:
     """Every (repo, commit) the code-tau prompts were cut from, sorted."""
-    found: set[RepoCommit] = set()
-    for prompt_id in prompt_ids:
-        match = CODE_TAU_ID.match(prompt_id)
-        if match is None:
-            raise NoticeError(f"{prompt_id!r} is not a code-tau id")
-        sha = prompt_id.rsplit("@", 1)[1]
-        found.add(RepoCommit(f"{match.group(1)}/{match.group(2)}", sha))
-    return sorted(found)
+    return sorted({commit_of(p) for p in prompt_ids})
 
 
 def pmc_articles(prompt_ids: Iterable[str]) -> list[str]:
     return sorted({article_of(p) for p in prompt_ids if PMC_MARKER in p})
 
 
+def file_text(found: object, what: str) -> str:
+    """A contents-API file's text; refuses a missing file or one too big to come inline (>1 MB)."""
+    if not isinstance(found, dict) or not found.get("content"):
+        raise NoticeError(f"{what}: missing, or too large for the contents API")
+    return base64.b64decode(found["content"]).decode()
+
+
 def repo_license(gh: GhApi, commit: RepoCommit) -> RepoLicense | None:
     """The licence at that commit plus any root NOTICE file; None if the commit has no licence."""
+    where = f"{commit.repo}@{commit.sha}"
     found = gh(f"repos/{commit.repo}/license?ref={commit.sha}")
     if found is None:
+        # A 404 also means a deleted or private repo; only a reachable commit counts as unlicensed.
+        if gh(f"repos/{commit.repo}/commits/{commit.sha}") is None:
+            raise NoticeError(f"{where}: the repo or commit is not reachable")
         return None
     if not isinstance(found, dict):
-        raise NoticeError(f"{commit.repo}@{commit.sha}: unexpected licence response")
-    text = base64.b64decode(found["content"]).decode()
+        raise NoticeError(f"{where}: unexpected licence response")
+    text = base64.b64decode(found.get("content") or "").decode()
     if not text.strip():
         return None
     spdx = (found.get("license") or {}).get("spdx_id")
-    if spdx == "NOASSERTION":
-        spdx = REVIEWED.get(commit)
-    if spdx not in REPO_LICENSES and commit not in REVIEWED:
-        raise NoticeError(f"{commit.repo}@{commit.sha}: licence {spdx!r} needs a review")
+    if commit in REVIEWED:
+        if spdx != "NOASSERTION":
+            raise NoticeError(f"{where}: reviewed entry is stale; GitHub now reads {spdx!r}")
+        spdx = REVIEWED[commit]
+    elif spdx not in REPO_LICENSES:
+        raise NoticeError(f"{where}: licence {spdx!r} needs a review")
     listing = gh(f"repos/{commit.repo}/contents?ref={commit.sha}")
+    if not isinstance(listing, list):
+        raise NoticeError(f"{where}: cannot list the root to look for a NOTICE file")
+    names = sorted(
+        (e["path"] for e in listing if e.get("type") == "file" and NOTICE_NAME.match(e["name"])),
+        key=lambda name: (name != "NOTICE", name),
+    )
     notice = None
-    if isinstance(listing, list):
-        names = [
-            e["path"] for e in listing if e.get("type") == "file" and NOTICE_NAME.match(e["name"])
-        ]
-        if names:
-            body = gh(f"repos/{commit.repo}/contents/{names[0]}?ref={commit.sha}")
-            if isinstance(body, dict):
-                notice = base64.b64decode(body["content"]).decode()
+    if names:
+        body = gh(f"repos/{commit.repo}/contents/{names[0]}?ref={commit.sha}")
+        notice = file_text(body, f"{where} {names[0]}")
     return RepoLicense(
         repo=commit.repo, sha=commit.sha, spdx=spdx, path=found["path"], text=text, notice=notice
     )
@@ -152,22 +167,18 @@ def article(fetch: FetchJson, article_id: str) -> Article:
 def row_licenses(
     repos: Sequence[RepoLicense], articles: Sequence[Article], withheld: Sequence[str]
 ) -> RowLicenses:
-    """One SPDX id per repo (refusing a repo whose licence changed between commits)."""
-    by_repo: dict[str, str] = {}
-    for r in repos:
-        if by_repo.setdefault(r.repo, r.spdx) != r.spdx:
-            raise NoticeError(f"{r.repo}: licence differs between the commits used")
+    """One SPDX id per licensed commit, so an unlicensed commit of a licensed repo has none."""
     return RowLicenses(
         articles={f"{a.pmcid}.{a.version}": a.license_code for a in articles},
-        repos=by_repo,
+        commits={f"{r.repo}@{r.sha}": r.spdx for r in repos},
         withheld=tuple(sorted(withheld)),
     )
 
 
 def unlicensed_prompts(prompt_ids: Iterable[str], unlicensed: Iterable[RepoCommit]) -> list[str]:
     """The code-tau prompts cut from a commit that had no licence."""
-    suffixes = tuple(f"-{c.repo.replace('/', '__', 1)}@{c.sha}" for c in unlicensed)
-    return [p for p in prompt_ids if suffixes and p.endswith(suffixes)]
+    skip = set(unlicensed)
+    return [p for p in prompt_ids if commit_of(p) in skip]
 
 
 def render_notice(repos: Sequence[RepoLicense], articles: Sequence[Article]) -> str:
@@ -222,7 +233,7 @@ def render_notice(repos: Sequence[RepoLicense], articles: Sequence[Article]) -> 
 def gh_api(path: str) -> object:
     done = subprocess.run(["gh", "api", path], capture_output=True, text=True, check=False)
     if done.returncode != 0:
-        if "Not Found" in done.stderr or "Not Found" in done.stdout:
+        if "HTTP 404" in done.stderr:
             return None
         raise NoticeError(f"gh api {path}: {done.stderr.strip()}")
     return json.loads(done.stdout)
@@ -259,7 +270,7 @@ def main() -> None:
     (out / "licenses.json").write_text(licenses.model_dump_json(indent=1) + "\n")
     (out / "NOTICE.md").write_text(notice)
     print(
-        f"{len(licenses.repos)} repos, {len(licenses.articles)} articles,"
+        f"{len(licenses.commits)} commits, {len(licenses.articles)} articles,"
         f" {len(licenses.withheld)} prompts withheld -> {out}"
     )
 

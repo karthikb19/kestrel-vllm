@@ -28,7 +28,7 @@ SOURCE_LICENSES: Mapping[str, str] = MappingProxyType(
     {
         "gsm8k": "MIT",
         "math500": "MIT",
-        "aime25": "MIT (DeepSpec eval file); problems (c) MAA",
+        "aime25": "Non-commercial: problems (c) MAA; DeepSpec eval file MIT",
         "mbpp": "CC-BY-4.0",
         "humaneval": "MIT",
         "livecodebench": "CC (version unstated); problems from LeetCode, AtCoder, Codeforces",
@@ -70,8 +70,8 @@ class RowLicenses(BaseModel):
 
     # PMC id with version (`PMC12937735.1`) -> PMC's `license_code`.
     articles: dict[str, str]
-    # `owner/repo` -> SPDX id of its licence at the commits the prompts were cut from.
-    repos: dict[str, str]
+    # `owner/repo@sha` -> SPDX id of the repo's licence at that commit.
+    commits: dict[str, str]
     # Prompts left out of the public set: their repo had no licence at the commit used.
     withheld: tuple[str, ...] = ()
 
@@ -111,7 +111,7 @@ def article_of(prompt_id: str) -> str:
 def license_of(prompt_id: str, source: str, licenses: RowLicenses) -> str:
     """The terms a prompt's text is under; every row must have one, so an unknown source fails."""
     if prompt_id.startswith("ct-"):
-        found = licenses.repos.get(source)
+        found = licenses.commits.get(f"{source}@{prompt_id.rsplit('@', 1)[1]}")
     elif source == "pmc":
         found = licenses.articles.get(article_of(prompt_id))
         if found is not None and found not in ARTICLE_LICENSES:
@@ -123,7 +123,7 @@ def license_of(prompt_id: str, source: str, licenses: RowLicenses) -> str:
     return found
 
 
-def publish_needed(repo_id: str, want_public: bool, is_private: bool) -> bool:
+def plan_visibility(repo_id: str, want_public: bool, is_private: bool) -> bool:
     """Whether to make the repo public after the build; never rebuild a public repo by accident."""
     if not want_public and not is_private:
         raise DatasetError(f"{repo_id} is public; pass --public to rebuild it as public")

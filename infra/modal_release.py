@@ -171,7 +171,7 @@ def build_dataset(repo_id: str, card: str, notice: str, licenses_json: str, publ
         SETS,
         RowLicenses,
         check_set,
-        publish_needed,
+        plan_visibility,
         repo_path,
         rows_for,
         rows_jsonl,
@@ -201,7 +201,7 @@ def build_dataset(repo_id: str, card: str, notice: str, licenses_json: str, publ
         counts.append(f"{eval_set.name}: {len(rows)}")
     api = HfApi(token=os.environ["HF_TOKEN"])
     api.create_repo(repo_id, repo_type="dataset", private=True, exist_ok=True)
-    flip = publish_needed(
+    flip = plan_visibility(
         repo_id, public, bool(api.repo_info(repo_id, repo_type="dataset").private)
     )
     stale = [

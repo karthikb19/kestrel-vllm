@@ -56,7 +56,7 @@ def prompt_set(name: str = "bench-v1", revision: str = TARGET_REVISION) -> TauPr
     )
 
 
-NO_EXTRA = ds.RowLicenses(articles={}, repos={})
+NO_EXTRA = ds.RowLicenses(articles={}, commits={})
 
 
 def decode(ids: Sequence[int]) -> str:
@@ -110,7 +110,7 @@ def test_the_bench_set_is_the_one_parity_reads() -> None:
 
 LICENSES = ds.RowLicenses(
     articles={"PMC123.1": "CC BY", "PMC9.2": "CC BY-NC"},
-    repos={"Yuliang-Liu/MonkeyOCR": "Apache-2.0"},
+    commits={"Yuliang-Liu/MonkeyOCR@ac92e5cefaac": "Apache-2.0"},
     withheld=("mt_bench/2",),
 )
 
@@ -137,6 +137,7 @@ def test_each_source_maps_to_its_licence(prompt_id: str, license_: str) -> None:
         ("lt-long_doc-pmc-PMC404.1", "no licence"),
         ("lt-long_doc-pmc-PMC9.2", "not CC0 or CC BY"),
         ("ct-code_read-4-8k-far-other__repo@ab", "no licence"),
+        ("ct-code_read-4-8k-far-Yuliang-Liu__MonkeyOCR@0000aaaa", "no licence"),
     ],
 )
 def test_a_prompt_without_an_admitted_licence_is_refused(prompt_id: str, match: str) -> None:
@@ -162,19 +163,22 @@ def test_withheld_prompts_are_left_out() -> None:
 def test_publish_only_flips_a_private_repo_when_asked(
     want_public: bool, is_private: bool, flip: bool
 ) -> None:
-    assert ds.publish_needed("o/r", want_public, is_private) is flip
+    assert ds.plan_visibility("o/r", want_public, is_private) is flip
 
 
 def test_a_public_repo_is_not_rebuilt_without_public() -> None:
     with pytest.raises(ds.DatasetError, match="--public"):
-        ds.publish_needed("o/r", want_public=False, is_private=False)
+        ds.plan_visibility("o/r", want_public=False, is_private=False)
 
 
 def test_the_shipped_licences_parse_and_are_admitted() -> None:
     licenses = ds.RowLicenses.model_validate_json((ROOT / "hf/dataset/licenses.json").read_text())
-    assert licenses.repos and licenses.articles
+    assert licenses.commits and licenses.articles
     assert set(licenses.articles.values()) <= ds.ARTICLE_LICENSES
-    assert all(p.startswith("ct-") for p in licenses.withheld)
+    for prompt_id in licenses.withheld:
+        source = ds.source_of(prompt_id)
+        with pytest.raises(ds.DatasetError, match="no licence"):
+            ds.license_of(prompt_id, source, licenses)
 
 
 def test_the_card_lists_every_fixed_licence() -> None:

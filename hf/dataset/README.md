@@ -24,8 +24,9 @@ served through [kestrel-vllm](https://github.com/karthikb19/kestrel-vllm).
 ## Licence: mixed, non-commercial use only
 
 The prompts come from many sources, and each row's `license` field gives the terms its text is under. Some rows
-allow only non-commercial use: Alpaca (CC BY-NC 4.0), the MathArena AIME and HMMT problems (CC BY-NC-SA 4.0), and
-one code-tau repository (`yyfz/Pi3`, a non-commercial licence). So the dataset as a whole is for non-commercial
+allow only non-commercial use: Alpaca (CC BY-NC 4.0), the MathArena AIME and HMMT problems (CC BY-NC-SA 4.0), the
+AIME 2025 problems in bench-v1 (copyright MAA), and one code-tau repository (`yyfz/Pi3`, a non-commercial
+licence). So the dataset as a whole is for non-commercial
 research and evaluation. Further conditions:
 
 - Rows marked `CC-BY-NC-SA-4.0` must be shared under that same licence.
@@ -69,7 +70,7 @@ Tokenizer: `Qwen/Qwen3-4B` at revision `1cfa9a7208912126459214e8b04321603b3df60c
 |---|---|---|
 | GSM8K ([openai/gsm8k](https://huggingface.co/datasets/openai/gsm8k)) | bench-v1 | `MIT` |
 | MATH500 (from [MATH](https://github.com/hendrycks/math)) | bench-v1 | `MIT` |
-| AIME 2025 (DeepSpec's eval file) | bench-v1 | `MIT (DeepSpec eval file); problems (c) MAA` |
+| AIME 2025 (DeepSpec's eval file) | bench-v1 | `Non-commercial: problems (c) MAA; DeepSpec eval file MIT` |
 | MBPP ([google-research-datasets/mbpp](https://huggingface.co/datasets/google-research-datasets/mbpp)) | bench-v1 | `CC-BY-4.0` |
 | HumanEval ([openai/openai_humaneval](https://huggingface.co/datasets/openai/openai_humaneval)) | bench-v1 | `MIT` |
 | LiveCodeBench ([livecodebench/code_generation_lite](https://huggingface.co/datasets/livecodebench/code_generation_lite)) | bench-v1 | `CC (version unstated); problems from LeetCode, AtCoder, Codeforces` |
