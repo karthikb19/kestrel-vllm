@@ -209,3 +209,9 @@ def test_the_card_numbers_match_the_shipped_licences() -> None:
     assert f"all {len(licenses.articles)} are CC BY" in card
     for prompt_id in licenses.withheld:
         assert f"`{ds.source_of(prompt_id)}`" in card
+
+
+def test_the_card_licence_link_is_an_https_url() -> None:
+    front = (ROOT / "hf/dataset/README.md").read_text().split("---")[1]
+    link = next(line for line in front.splitlines() if line.startswith("license_link:"))
+    assert link.split(": ", 1)[1].startswith("https://")

@@ -1,7 +1,7 @@
 ---
 license: other
 license_name: mixed-non-commercial
-license_link: NOTICE.md
+license_link: https://huggingface.co/datasets/karthikb19/kestrel-eval-prompts/blob/main/NOTICE.md
 pretty_name: Kestrel τ eval prompts
 tags:
   - speculative-decoding
