@@ -207,17 +207,22 @@ def test_build_licenses_one_commit_of_a_repo_and_withholds_the_other(tmp_path: P
     unlicensed = "ct-code_read-4-8k-far-own__repo@def456"
     write_set(tmp_path / "code-tau-v3.json", "code-tau-v3", [licensed, unlicensed])
     write_set(tmp_path / "long-tau-v3.json", "long-tau-v3", ["lt-long_doc-pmc-PMC2.1"])
-    gh = fake_gh(
-        {
-            "repos/own/repo/license?ref=abc123": licence_response("MIT"),
-            "repos/own/repo/contents?ref=abc123": [],
-            "repos/own/repo/commits/def456": {"sha": "def456"},
-        }
-    )
+    gh_responses: dict[str, object] = {
+        "repos/own/repo/license?ref=abc123": licence_response("MIT"),
+        "repos/own/repo/contents?ref=abc123": [],
+        "repos/own/repo/commits/def456": {"sha": "def456"},
+    }
+    fixed = {
+        f"repos/{s.repo}/license": licence_response("MIT", text=f"{s.name} licence")
+        for s in notices.FIXED_SOURCES
+        if s.repo is not None
+    }
+    gh = fake_gh({**gh_responses, **fixed})
     licenses, notice = notices.build(tmp_path, gh, lambda url: pmc())
     assert licenses.commits == {"own/repo@abc123": "MIT"}
     assert licenses.withheld == (unlicensed,)
     assert "### own/repo @ abc123 (MIT)" in notice and "def456" not in notice
+    assert "HumanEval licence" in notice and "### GSM8K" in notice
 
 
 def completed(code: int, stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]:
@@ -241,9 +246,17 @@ def test_gh_api_maps_404_to_none_and_raises_on_other_errors(
         notices.gh_api("x")
 
 
+def test_a_licence_too_large_to_come_inline_is_an_error() -> None:
+    too_big = {"path": "LICENSE", "content": "", "size": 2_000_000, "license": {"spdx_id": "MIT"}}
+    gh = fake_gh({"repos/own/repo/license?ref=abc123": too_big})
+    with pytest.raises(notices.NoticeError, match="too large"):
+        notices.repo_license(gh, COMMIT)
+
+
 def test_the_notice_credits_hansard_articles_and_repos() -> None:
-    articles = [notices.article(lambda url: pmc(), "PMC2.1")]
-    text = notices.render_notice([repo("abc123")], articles)
+    articles = [notices.article(lambda url: pmc(title="A |\ntitle"), "PMC2.1")]
+    fixed = {s.repo: "text" for s in notices.FIXED_SOURCES if s.repo is not None}
+    text = notices.render_notice([repo("abc123")], articles, fixed)
     assert notices.HANSARD_STATEMENT in text
     assert "A \\| title" in text
     assert "### own/repo @ abc123 (MIT)" in text

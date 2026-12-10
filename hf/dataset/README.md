@@ -34,8 +34,10 @@ research and evaluation. Further conditions:
   [`NOTICE.md`](NOTICE.md) carries the per-item credits: each PubMed Central article, and each code-tau
   repository's licence text (with any NOTICE file) at the commit used.
 
-The licences are as each source's own card or repository stated them on 2026-12-09. Check the source before any
-use beyond evaluation.
+The licences are as each source's own card or repository stated them on 2026-12-09. A code-tau row's label is its
+repository's main licence; files that repository itself licenses differently (third-party carve-outs listed in its
+licence or NOTICE, reproduced in `NOTICE.md`) keep their own terms. Check the source before any use beyond
+evaluation.
 
 ## Sets
 
@@ -90,10 +92,22 @@ The bench-v1 prompts are formatted as [DeepSpec](https://github.com/deepseek-ai/
 
 ## Credits
 
+- **GSM8K:** Cobbe et al., "Training Verifiers to Solve Math Word Problems", 2021 (MIT).
+- **MATH500:** from MATH, Hendrycks et al., "Measuring Mathematical Problem Solving With the MATH Dataset", 2021 (MIT).
+- **MBPP:** Austin et al., "Program Synthesis with Large Language Models", 2021 (CC BY 4.0).
+- **HumanEval:** Chen et al., "Evaluating Large Language Models Trained on Code", 2021 (MIT).
+- **LiveCodeBench:** Jain et al., "LiveCodeBench: Holistic and Contamination Free Evaluation of Large Language
+  Models for Code", 2024.
+- **MT-Bench:** Zheng et al., "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena", 2023 (Apache-2.0).
+- **Arena-Hard v2:** Li et al., "From Crowdsourced Data to High-Quality Benchmarks: Arena-Hard and BenchBuilder
+  Pipeline", 2024 (Apache-2.0).
+- **WritingBench:** Wu et al., "WritingBench: A Comprehensive Benchmark for Generative Writing", 2025 (Apache-2.0).
+- **DeepSpec:** the bench-v1 prompt formatting (MIT).
 - **WildChat:** Zhao et al., "WildChat: 1M ChatGPT Interaction Logs in the Wild", ICLR 2024, released by Ai2
   under ODC-BY. These are real user conversations; Ai2 released them after removing personal information.
 - **Alpaca:** Taori et al., "Stanford Alpaca: An Instruction-following LLaMA model", 2023 (CC BY-NC 4.0).
 - **MathArena:** the AIME 2025 and HMMT February 2025 problems as MathArena distributes them (CC BY-NC-SA 4.0).
 - **UK Hansard:** contains Parliamentary information licensed under the Open Parliament Licence v3.0.
 - **Federal Register:** documents from the US Federal Register, a US government work in the public domain.
-- **PubMed Central and code-tau repositories:** see [`NOTICE.md`](NOTICE.md).
+- **PubMed Central and code-tau repositories:** see [`NOTICE.md`](NOTICE.md), which also reproduces the MIT and
+  Apache-2.0 licence texts of the fixed sources above.

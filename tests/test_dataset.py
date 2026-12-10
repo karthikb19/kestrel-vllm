@@ -185,3 +185,27 @@ def test_the_card_lists_every_fixed_licence() -> None:
     card = (ROOT / "hf/dataset/README.md").read_text()
     for license_ in ds.SOURCE_LICENSES.values():
         assert f"`{license_}`" in card
+
+
+def test_the_notice_matches_the_shipped_licences() -> None:
+    import re
+
+    licenses = ds.RowLicenses.model_validate_json((ROOT / "hf/dataset/licenses.json").read_text())
+    notice = (ROOT / "hf/dataset/NOTICE.md").read_text()
+    headings = re.findall(r"^### (\S+) @ ([0-9a-f]+) \((.+)\)$", notice, re.MULTILINE)
+    assert {f"{repo}@{sha}": spdx for repo, sha, spdx in headings} == licenses.commits
+    assert len(headings) == len(licenses.commits)
+    articles = re.findall(r"^\| \[(PMC[0-9.]+)\]\(.*?\| ([^|]+) \|$", notice, re.MULTILINE)
+    assert dict(articles) == licenses.articles
+
+
+def test_the_card_numbers_match_the_shipped_licences() -> None:
+    licenses = ds.RowLicenses.model_validate_json((ROOT / "hf/dataset/licenses.json").read_text())
+    card = (ROOT / "hf/dataset/README.md").read_text()
+    repos = {key.rsplit("@", 1)[0] for key in licenses.commits}
+    assert f"| `code-tau-v3` | {len(licenses.commits)} |" in card
+    assert f"{len(repos)} public GitHub repositories" in card
+    assert f"{len(licenses.withheld)} are left out" in card
+    assert f"all {len(licenses.articles)} are CC BY" in card
+    for prompt_id in licenses.withheld:
+        assert f"`{ds.source_of(prompt_id)}`" in card

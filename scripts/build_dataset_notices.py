@@ -64,6 +64,32 @@ REVIEWED: Mapping[RepoCommit, str] = MappingProxyType(
 )
 
 
+class FixedSource(NamedTuple):
+    """A benchmark whose rows share one licence, credited once in NOTICE.md."""
+
+    name: str
+    credit: str
+    # GitHub repo whose licence file is reproduced; None if the licence lives only on a card.
+    repo: str | None
+
+
+FIXED_SOURCES = (
+    FixedSource("GSM8K", "Cobbe et al. 2021; MIT per the openai/gsm8k dataset card.", None),
+    FixedSource("MATH500", "Hendrycks et al. 2021, from the MATH dataset.", "hendrycks/math"),
+    FixedSource("MBPP", "Austin et al. 2021; CC BY 4.0 per its dataset card.", None),
+    FixedSource("HumanEval", "Chen et al. 2021.", "openai/human-eval"),
+    FixedSource(
+        "LiveCodeBench", "Jain et al. 2024 (code licence below).", "LiveCodeBench/LiveCodeBench"
+    ),
+    FixedSource("MT-Bench", "Zheng et al. 2023, in FastChat.", "lm-sys/FastChat"),
+    FixedSource("Arena-Hard v2", "Li et al. 2024.", "lmarena/arena-hard-auto"),
+    FixedSource("WritingBench", "Wu et al. 2025.", "X-PLUG/WritingBench"),
+    FixedSource(
+        "DeepSpec", "bench-v1's prompt formatting (eval_datasets).", "deepseek-ai/DeepSpec"
+    ),
+)
+
+
 class RepoLicense(BaseModel):
     """One repository's licence file (and NOTICE, if any) at one commit."""
 
@@ -111,6 +137,11 @@ def pmc_articles(prompt_ids: Iterable[str]) -> list[str]:
     return sorted({article_of(p) for p in prompt_ids if PMC_MARKER in p})
 
 
+def fixed_license(gh: GhApi, repo: str) -> str:
+    """A fixed source's licence text at its default branch."""
+    return file_text(gh(f"repos/{repo}/license"), f"{repo} licence")
+
+
 def file_text(found: object, what: str) -> str:
     """A contents-API file's text; refuses a missing file or one too big to come inline (>1 MB)."""
     if not isinstance(found, dict) or not found.get("content"):
@@ -129,6 +160,8 @@ def repo_license(gh: GhApi, commit: RepoCommit) -> RepoLicense | None:
         return None
     if not isinstance(found, dict):
         raise NoticeError(f"{where}: unexpected licence response")
+    if found.get("size", 0) and not found.get("content"):
+        raise NoticeError(f"{where}: licence file too large for the contents API")
     text = base64.b64decode(found.get("content") or "").decode()
     if not text.strip():
         return None
@@ -181,7 +214,11 @@ def unlicensed_prompts(prompt_ids: Iterable[str], unlicensed: Iterable[RepoCommi
     return [p for p in prompt_ids if commit_of(p) in skip]
 
 
-def render_notice(repos: Sequence[RepoLicense], articles: Sequence[Article]) -> str:
+def render_notice(
+    repos: Sequence[RepoLicense],
+    articles: Sequence[Article],
+    fixed: Mapping[str, str],
+) -> str:
     """Credits for PubMed Central and Hansard, then each repo's licence text at each commit used."""
     out = [
         "# Notices for the Kestrel τ eval prompts",
@@ -190,19 +227,38 @@ def render_notice(repos: Sequence[RepoLicense], articles: Sequence[Article]) -> 
         " the fixed sources. This file carries the per-item credits and licence texts those terms"
         " require.",
         "",
+        "## Fixed sources (bench-v1, long-tau-v3)",
+        "",
+        "Each benchmark's credit, then its licence text where the source ships one.",
+    ]
+    for source in FIXED_SOURCES:
+        out += ["", f"### {source.name}", "", source.credit]
+        if source.repo is not None:
+            out += [
+                "",
+                f"Licence: https://github.com/{source.repo}",
+                "",
+                "```text",
+                fixed[source.repo].rstrip(),
+                "```",
+            ]
+    out += [
+        "",
         "## UK Parliament Hansard (long-tau-v3)",
         "",
         HANSARD_STATEMENT,
         "",
         "## PubMed Central Open Access articles (long-tau-v3)",
         "",
-        "Excerpts and edits of these articles, under each article's licence:",
+        "Excerpts and edits of these articles, under each article's licence (CC BY, version as"
+        " stated on the article: https://creativecommons.org/licenses/). The authors are named on"
+        " each linked article page.",
         "",
         "| PMC id | Title | Citation | Licence |",
         "|---|---|---|---|",
     ]
     for a in articles:
-        title, citation = (s.replace("|", "\\|") for s in (a.title, a.citation))
+        title, citation = (" ".join(s.split()).replace("|", "\\|") for s in (a.title, a.citation))
         out.append(
             f"| [{a.pmcid}.{a.version}](https://pmc.ncbi.nlm.nih.gov/articles/{a.pmcid}/)"
             f" | {title} | {citation} | {a.license_code} |"
@@ -258,7 +314,8 @@ def build(sets_dir: Path, gh: GhApi, fetch: FetchJson) -> tuple[RowLicenses, str
             repos.append(found)
     articles = [article(fetch, a) for a in pmc_articles(p.id for p in long.prompts)]
     withheld = unlicensed_prompts(code_ids, unlicensed)
-    return row_licenses(repos, articles, withheld), render_notice(repos, articles)
+    fixed = {s.repo: fixed_license(gh, s.repo) for s in FIXED_SOURCES if s.repo is not None}
+    return row_licenses(repos, articles, withheld), render_notice(repos, articles, fixed)
 
 
 def main() -> None:
