@@ -5,7 +5,9 @@
 A vLLM plugin that serves **Kestrel**, a speculative-decoding drafter for Qwen3-4B built from
 3 × KDA (gated linear attention with a fixed 1 MiB state per layer) + 1 × NoPE full attention. Its
 acceptance stays flat on long prompts where an all-attention DSpark drafter's falls. The weights
-live in a private Hugging Face repo; `hf/README.md` is their model card.
+are at [karthikb19/kestrel-qwen3-4b](https://huggingface.co/karthikb19/kestrel-qwen3-4b)
+(`hf/README.md` is their model card), and the prompts τ was measured on are at
+[karthikb19/kestrel-eval-prompts](https://huggingface.co/datasets/karthikb19/kestrel-eval-prompts).
 
 ## Install and serve
 
@@ -22,7 +24,7 @@ llm = LLM(
     model="Qwen/Qwen3-4B",
     speculative_config={
         "method": "kda_nope_dspark",
-        "model": "<hf-user>/kestrel-qwen3-4b",
+        "model": "karthikb19/kestrel-qwen3-4b",
         "num_speculative_tokens": 7,
     },
 )
@@ -44,7 +46,9 @@ Needs a CUDA GPU (the KDA kernels are Triton). Only tested on H100 with vLLM 0.3
 - `src/kestrel_vllm/parity.py`, `dataset.py`: parity scoring, and the eval prompts' rows.
 - `infra/modal_release.py`: Modal jobs that upload the weights and the eval prompts, and
   smoke-test and parity-check the plugin.
-- `hf/README.md`, `hf/dataset/README.md`: the Hugging Face model and dataset cards.
+- `hf/README.md`, `hf/dataset/README.md`: the Hugging Face model and dataset cards;
+  `hf/dataset/licenses.json` and `NOTICE.md`: the eval prompts' per-row licences and credits.
+- `scripts/build_dataset_notices.py`: rebuilds those two from the prompt ids (GitHub and PMC).
 - `scripts/sync_from_specdec.py`: refreshes the synced code from the training repo.
 
 ## Synced code
@@ -89,29 +93,39 @@ modal secret create huggingface-write HF_TOKEN=<write token>
    uv run modal run infra/modal_release.py::parity --drafter volume
    ```
 
-2. **Upload** the export to a private repo. This refuses a public repo:
+2. **Upload** the export to a private repo. This refuses a public repo, so the published one was
+   made public on the Hub after its checks passed:
 
    ```bash
-   uv run modal run infra/modal_release.py::upload --repo-id <hf-user>/kestrel-qwen3-4b
+   uv run modal run infra/modal_release.py::upload --repo-id karthikb19/kestrel-qwen3-4b
    ```
 
 3. **Smoke-test and parity-check from Hugging Face**, end to end. Parity still reads its prompt set
    and reference from the Volume, and checks the HF files are byte-identical to the export:
 
    ```bash
-   uv run modal run infra/modal_release.py::smoke --drafter <hf-user>/kestrel-qwen3-4b
+   uv run modal run infra/modal_release.py::smoke --drafter karthikb19/kestrel-qwen3-4b
    ```
 
    ```bash
-   uv run modal run infra/modal_release.py::parity --drafter <hf-user>/kestrel-qwen3-4b
+   uv run modal run infra/modal_release.py::parity --drafter karthikb19/kestrel-qwen3-4b
    ```
 
-4. **Publish the eval prompts** (a CPU job) to a private HF dataset. It holds the τ prompt sets
-   (bench-v1, long-tau-v3, code-tau-v3) as text, one `prompts.jsonl` per set, and nothing else. A rebuild
-   removes any other file, and the job refuses a public repo:
+4. **Publish the eval prompts** (a CPU job) to an HF dataset. It holds the τ prompt sets
+   (bench-v1, long-tau-v3, code-tau-v3) as text, one `prompts.jsonl` per set with each row's
+   licence, plus the card and `NOTICE.md`. A rebuild removes any other file. Prompts whose source
+   had no licence are left out (`withheld` in `licenses.json`). Without `--public` the job builds
+   a private repo and refuses a public one; with it, the repo goes public after the commit:
 
    ```bash
-   uv run modal run infra/modal_release.py::dataset
+   uv run modal run infra/modal_release.py::dataset --public
+   ```
+
+   Regenerate the licences and credits first if the prompt sets change. This needs the three
+   prompt-set JSONs from the Volume and a logged-in `gh`:
+
+   ```bash
+   uv run python scripts/build_dataset_notices.py --sets <dir with the prompt-set JSONs>
    ```
 
 Outputs and logs go to the `kestrel-release` Modal Volume. The target model is cached in
@@ -130,6 +144,7 @@ Tests run on CPU: the synced plugin tests, plus registration, sync, release and 
 
 ## License
 
-Apache-2.0 (`LICENSE`), as are the Kestrel weights on Hugging Face.
+Apache-2.0 (`LICENSE`), as are the Kestrel weights on Hugging Face. The eval prompts are not:
+they mix sources, some non-commercial, and each row carries its own licence (see their card).
 `src/kestrel_vllm/third_party/fla_dhu_reads.py` is derived from flash-linear-attention and keeps its
 MIT license and copyright header.

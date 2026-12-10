@@ -56,6 +56,9 @@ def prompt_set(name: str = "bench-v1", revision: str = TARGET_REVISION) -> TauPr
     )
 
 
+NO_EXTRA = ds.RowLicenses(articles={}, repos={})
+
+
 def decode(ids: Sequence[int]) -> str:
     return "|".join(map(str, ids))
 
@@ -65,10 +68,11 @@ def encode(text: str) -> list[int]:
 
 
 def test_rows_hold_the_prompt_text_and_its_metadata() -> None:
-    rows = ds.rows_for(prompt_set(), decode, encode)
-    assert [(r.id, r.source, r.max_new_tokens, r.prompt_tokens, r.prompt) for r in rows] == [
-        ("gsm8k/1", "gsm8k", 1024, 3, "5|6|7"),
-        ("mt_bench/2", "mt_bench", 512, 1, "8"),
+    rows = ds.rows_for(prompt_set(), decode, encode, NO_EXTRA)
+    got = [(r.id, r.source, r.max_new_tokens, r.prompt_tokens, r.license, r.prompt) for r in rows]
+    assert got == [
+        ("gsm8k/1", "gsm8k", 1024, 3, "MIT", "5|6|7"),
+        ("mt_bench/2", "mt_bench", 512, 1, "Apache-2.0", "8"),
     ]
     lines = ds.rows_jsonl(rows).splitlines()
     assert [ds.PromptRow.model_validate_json(line) for line in lines] == rows
@@ -76,7 +80,7 @@ def test_rows_hold_the_prompt_text_and_its_metadata() -> None:
 
 def test_text_that_does_not_re_encode_to_the_ids_is_refused() -> None:
     with pytest.raises(ds.DatasetError, match="gsm8k/1"):
-        ds.rows_for(prompt_set(), decode, lambda text: [*encode(text), 0])
+        ds.rows_for(prompt_set(), decode, lambda text: [*encode(text), 0], NO_EXTRA)
 
 
 def test_a_set_for_another_target_revision_is_refused() -> None:
@@ -102,3 +106,78 @@ def test_the_bench_set_is_the_one_parity_reads() -> None:
     from kestrel_vllm.parity import PARITY_SET
 
     assert tuple(s.name for s in ds.SETS) == (PARITY_SET, "long-tau-v3", "code-tau-v3")
+
+
+LICENSES = ds.RowLicenses(
+    articles={"PMC123.1": "CC BY", "PMC9.2": "CC BY-NC"},
+    repos={"Yuliang-Liu/MonkeyOCR": "Apache-2.0"},
+    withheld=("mt_bench/2",),
+)
+
+
+@pytest.mark.parametrize(
+    ("prompt_id", "license_"),
+    [
+        ("alpaca/3", "CC-BY-NC-4.0"),
+        ("lt-wildchat-eb046eb1", "ODC-BY-1.0"),
+        ("lt-long_output-hmmt_feb_2025-3", "CC-BY-NC-SA-4.0"),
+        ("lt-long_doc-hansard-122A87F3-71CE", "Open Parliament Licence v3.0"),
+        ("lt-long_doc_edit-pmc-PMC123.1", "CC BY"),
+        ("ct-code_edit_patch-4-8k-near-Yuliang-Liu__MonkeyOCR@ac92e5cefaac", "Apache-2.0"),
+    ],
+)
+def test_each_source_maps_to_its_licence(prompt_id: str, license_: str) -> None:
+    assert ds.license_of(prompt_id, ds.source_of(prompt_id), LICENSES) == license_
+
+
+@pytest.mark.parametrize(
+    ("prompt_id", "match"),
+    [
+        ("newbench/1", "no licence"),
+        ("lt-long_doc-pmc-PMC404.1", "no licence"),
+        ("lt-long_doc-pmc-PMC9.2", "not CC0 or CC BY"),
+        ("ct-code_read-4-8k-far-other__repo@ab", "no licence"),
+    ],
+)
+def test_a_prompt_without_an_admitted_licence_is_refused(prompt_id: str, match: str) -> None:
+    with pytest.raises(ds.DatasetError, match=match):
+        ds.license_of(prompt_id, ds.source_of(prompt_id), LICENSES)
+
+
+def test_a_pmc_id_needs_its_article() -> None:
+    assert ds.article_of("lt-long_doc_edit-pmc-PMC12937735.1") == "PMC12937735.1"
+    with pytest.raises(ds.DatasetError, match="not a PubMed Central"):
+        ds.article_of("lt-long_doc-fr-2026-1")
+
+
+def test_withheld_prompts_are_left_out() -> None:
+    rows = ds.rows_for(prompt_set(), decode, encode, LICENSES)
+    assert [r.id for r in rows] == ["gsm8k/1"]
+
+
+@pytest.mark.parametrize(
+    ("want_public", "is_private", "flip"),
+    [(False, True, False), (True, True, True), (True, False, False)],
+)
+def test_publish_only_flips_a_private_repo_when_asked(
+    want_public: bool, is_private: bool, flip: bool
+) -> None:
+    assert ds.publish_needed("o/r", want_public, is_private) is flip
+
+
+def test_a_public_repo_is_not_rebuilt_without_public() -> None:
+    with pytest.raises(ds.DatasetError, match="--public"):
+        ds.publish_needed("o/r", want_public=False, is_private=False)
+
+
+def test_the_shipped_licences_parse_and_are_admitted() -> None:
+    licenses = ds.RowLicenses.model_validate_json((ROOT / "hf/dataset/licenses.json").read_text())
+    assert licenses.repos and licenses.articles
+    assert set(licenses.articles.values()) <= ds.ARTICLE_LICENSES
+    assert all(p.startswith("ct-") for p in licenses.withheld)
+
+
+def test_the_card_lists_every_fixed_licence() -> None:
+    card = (ROOT / "hf/dataset/README.md").read_text()
+    for license_ in ds.SOURCE_LICENSES.values():
+        assert f"`{license_}`" in card

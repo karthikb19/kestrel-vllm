@@ -1,7 +1,7 @@
 """Modal jobs for the release: upload Kestrel's weights to a private HF repo, then smoke-test them.
 
-    uv run modal run infra/modal_release.py::upload --repo-id <hf-user>/kestrel-qwen3-4b
-    uv run modal run infra/modal_release.py::smoke --drafter <hf-user>/kestrel-qwen3-4b
+    uv run modal run infra/modal_release.py::upload --repo-id karthikb19/kestrel-qwen3-4b
+    uv run modal run infra/modal_release.py::smoke --drafter karthikb19/kestrel-qwen3-4b
     uv run modal run infra/modal_release.py::smoke --drafter volume
     uv run modal run infra/modal_release.py::parity --drafter karthikb19/kestrel-qwen3-4b
     uv run modal run infra/modal_release.py::parity --drafter volume
@@ -16,8 +16,9 @@ Qwen3-4B greedily with and without Kestrel on two GPUs, checks τ, and reports w
 run's engine settings, and compares stop-adjusted τ, paired by prompt, with the training repo's
 own vLLM run of the same checkpoint (±1% pooled). Its prompt set, reference and weight hashes come
 from the Volume, and the served files must match the export byte for byte. `dataset` publishes the
-τ prompt sets' prompts (text only) to a private HF dataset. The training Volume is always mounted
-read-only, and the `huggingface-write` secret (`HF_TOKEN`) is attached only when a job touches HF.
+τ prompt sets' prompts (text only, each with its licence) to an HF dataset, private unless
+`--public`. The training Volume is always mounted read-only, and the `huggingface-write` secret
+(`HF_TOKEN`) is attached only when a job touches HF.
 """
 
 import io
@@ -50,6 +51,8 @@ APP_NAME = "kestrel-release"
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_CARD = ROOT / "hf" / "README.md"
 DATASET_CARD = ROOT / "hf" / "dataset" / "README.md"
+DATASET_NOTICE = ROOT / "hf" / "dataset" / "NOTICE.md"
+DATASET_LICENSES = ROOT / "hf" / "dataset" / "licenses.json"
 VLLM_VERSION = "0.34.0"
 # The CUDA compilers in the last image that served Kestrel; 13.5.79 breaks flashinfer's JIT build.
 CUDA_COMPILER_PINS = (
@@ -157,13 +160,25 @@ def upload_weights(repo_id: str, model_card: str) -> str:
         RESULTS_MOUNT: results,
     },
 )
-def build_dataset(repo_id: str, card: str) -> str:
-    """Every prompt set's prompts as text, in one private commit that drops every other file."""
+def build_dataset(repo_id: str, card: str, notice: str, licenses_json: str, public: bool) -> str:
+    """Every prompt set's prompts as text with their licences, in one commit that drops every other
+    file; with `public`, the repo is made public only after that commit lands."""
     from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi, hf_hub_download
     from tokenizers import Tokenizer
 
-    from kestrel_vllm.dataset import ROWS_FILE, SETS, check_set, repo_path, rows_for, rows_jsonl
+    from kestrel_vllm.dataset import (
+        ROWS_FILE,
+        SETS,
+        RowLicenses,
+        check_set,
+        publish_needed,
+        repo_path,
+        rows_for,
+        rows_jsonl,
+    )
     from kestrel_vllm.plugin.tau_check import TauPromptSet
+
+    licenses = RowLicenses.model_validate_json(licenses_json)
 
     runs = Path(RUNS_MOUNT)
     tokenizer = Tokenizer.from_file(
@@ -176,18 +191,19 @@ def build_dataset(repo_id: str, card: str) -> str:
     def encode(text: str) -> list[int]:
         return tokenizer.encode(text, add_special_tokens=False).ids
 
-    files: dict[str, bytes] = {"README.md": card.encode()}
+    files: dict[str, bytes] = {"README.md": card.encode(), "NOTICE.md": notice.encode()}
     counts = []
     for eval_set in SETS:
         prompt_set = TauPromptSet.model_validate_json((runs / eval_set.prompts_path).read_bytes())
         check_set(eval_set.name, prompt_set)
-        rows = rows_for(prompt_set, decode, encode)
+        rows = rows_for(prompt_set, decode, encode, licenses)
         files[repo_path(eval_set.name, ROWS_FILE)] = rows_jsonl(rows).encode()
         counts.append(f"{eval_set.name}: {len(rows)}")
     api = HfApi(token=os.environ["HF_TOKEN"])
     api.create_repo(repo_id, repo_type="dataset", private=True, exist_ok=True)
-    if not api.repo_info(repo_id, repo_type="dataset").private:
-        raise RuntimeError(f"{repo_id} is public; make it private on the Hub first")
+    flip = publish_needed(
+        repo_id, public, bool(api.repo_info(repo_id, repo_type="dataset").private)
+    )
     stale = [
         f
         for f in api.list_repo_files(repo_id, repo_type="dataset")
@@ -198,15 +214,19 @@ def build_dataset(repo_id: str, card: str) -> str:
         repo_type="dataset",
         operations=[CommitOperationDelete(f) for f in stale]
         + [CommitOperationAdd(name, data) for name, data in files.items()],
-        commit_message="Kestrel eval prompts (text only) from specdec-runs",
+        commit_message="Kestrel eval prompts (text only, per-row licences) from specdec-runs",
     )
+    if flip:
+        api.update_repo_settings(repo_id, repo_type="dataset", private=False)
+    visibility = "public" if public else "private"
     log = Path(RESULTS_MOUNT) / "dataset" / f"{stamp()}.txt"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(
-        f"repo {repo_id}\ncommit {commit.oid}\nremoved {stale}\n" + "\n".join(counts) + "\n"
+        f"repo {repo_id} ({visibility})\ncommit {commit.oid}\nremoved {stale}\n"
+        f"withheld {len(licenses.withheld)}\n" + "\n".join(counts) + "\n"
     )
     results.commit()
-    return f"{commit.commit_url}\nremoved {stale}\n" + "; ".join(counts)
+    return f"{commit.commit_url} ({visibility})\nremoved {stale}\n" + "; ".join(counts)
 
 
 def drafter_path(drafter: str) -> Path:
@@ -422,9 +442,11 @@ def parity(drafter: str) -> None:
 
 
 @app.local_entrypoint()
-def dataset(repo_id: str = DEFAULT_DATASET) -> None:
-    card = DATASET_CARD.read_text()
-    print(build_dataset.with_options(secrets=[hf_write]).remote(repo_id, card))
+def dataset(repo_id: str = DEFAULT_DATASET, public: bool = False) -> None:
+    card, notice = DATASET_CARD.read_text(), DATASET_NOTICE.read_text()
+    licenses = DATASET_LICENSES.read_text()
+    runner = build_dataset.with_options(secrets=[hf_write])
+    print(runner.remote(repo_id, card, notice, licenses, public))
 
 
 @app.local_entrypoint()
