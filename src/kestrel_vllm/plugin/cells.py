@@ -1,8 +1,6 @@
 """What one throughput cell is: a context band, a concurrency, a decoder, its prompts.
 
 Pure pydantic, so the pinned vLLM image imports it.
-See knowledge/decisions/2026-11-21-throughput-bench.md (bands, grid) and
-knowledge/decisions/2026-11-22-vllm-throughput-bench.md.
 """
 
 from collections.abc import Mapping, Sequence

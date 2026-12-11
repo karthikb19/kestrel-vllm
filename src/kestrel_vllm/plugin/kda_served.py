@@ -10,8 +10,6 @@ read, `_context_inputs` for the commit), restructured for serving:
 - Plain ints and tensors only (no pydantic config), so `torch.compile` traces it whole.
 - The state read is an argument (`StateRead`): the Triton custom op when served, a torch
   reference in tests.
-
-See knowledge/decisions/2026-11-22-vllm-throughput-bench.md.
 """
 
 import math

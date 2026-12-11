@@ -6,7 +6,6 @@ rounds each chosen matrix to FP8 E4M3 with one fp32 scale per output row (no cal
 and writes the dequantized values back in place, so every kernel multiplies by exactly what an
 FP8 weight would hold (up to one bf16 rounding of each scaled value, ~2^-9 against E4M3's ~2^-4).
 Activations, the recurrent state and the scan stay as they are. Nothing gets faster.
-See knowledge/research/2026-12-03-draft-fp8-weights.md.
 """
 
 from collections.abc import Sequence

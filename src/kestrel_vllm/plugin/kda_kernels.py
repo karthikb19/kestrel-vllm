@@ -9,7 +9,6 @@
 Both grid over (value tiles, requests x heads) and keep a [BV, K] state tile in registers; the
 tile width and warp count are tuned for our 256-wide keys (`kda_profile.sweep_commit`). Request
 counts and row counts are not specialized on, so serving never recompiles them.
-See knowledge/decisions/2026-11-22-vllm-throughput-bench.md.
 """
 
 import torch
@@ -17,7 +16,7 @@ import triton
 import triton.language as tl
 from torch import Tensor
 
-# Commit tile: value rows per program and warps (H100 hill climb 2026-12-02, E5).
+# Commit tile: value rows per program and warps (tuned on H100).
 COMMIT_BLOCK_V = 8
 COMMIT_WARPS = 1
 READ_BLOCK_V = 64

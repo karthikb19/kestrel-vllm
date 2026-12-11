@@ -3,13 +3,13 @@
 It replaces the context half of DSpark's KV injection: instead of attending to every context token,
 each block query reads a fixed-size GDN state holding the target features of tokens 0..anchor-1.
 With `gate="channel"` the state forgets per key channel instead of per head: Kimi Delta Attention
-(KDA), see knowledge/research/kda-vs-gdn.md. With `memory.update="add"` the state is RAttention's
-add-only memory (`linear_add`), and `read_offset` reads it at max(anchor - offset, doc start), so it
-holds only tokens older than an "swamem" layer's window (2026-11-20-swa-and-old-token-memory ADR).
+(KDA). With `memory.update="add"` the state is RAttention's add-only memory (`linear_add`), and
+`read_offset` reads it at max(anchor - offset, doc start), so it holds only tokens older than an
+"swamem" layer's window.
 
 Packed rows whose documents start with a head (no-loss prefix context, `DocPacking.head_mask`)
 absorb each head into a prefix state without gradient and scan only the windows from it
-(`prefix_read`; 2026-11-28-prefix-context-training ADR).
+(`prefix_read`).
 """
 
 from typing import Literal, NamedTuple
@@ -56,7 +56,6 @@ class GDNMemoryConfig(BaseModel):
 
     Any non-default field gives the memory its own q/k/v/output projections (so its state size is
     independent of attention's) with FLA's SiLU on q/k/v and FLA's RMSNorm on the read.
-    See knowledge/research/gdn-memory.md.
     """
 
     model_config = ConfigDict(frozen=True)

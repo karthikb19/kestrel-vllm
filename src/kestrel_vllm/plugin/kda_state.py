@@ -15,7 +15,6 @@ Only verified tokens enter a state:
 The projections and conv are the served layer's (`kda_served.FusedKda`, our mixer's math on
 fused weights); the scan is a `KdaScan` backend: `TorchScan` (our mixer's scan, any device) or
 `kda_triton.TritonScan` (Triton kernels, CUDA only).
-See knowledge/decisions/2026-11-22-vllm-throughput-bench.md.
 """
 
 from collections.abc import Callable, Sequence

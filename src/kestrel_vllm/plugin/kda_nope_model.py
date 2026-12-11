@@ -17,8 +17,6 @@ for the full layers, the Markov head and FULL CUDA graphs:
   before the replay, from host-side lengths.
 - The KDA states live in fixed per-request buffers the speculator allocates at load, before vLLM
   sizes its KV cache, so their memory comes out of the KV budget.
-
-See knowledge/decisions/2026-11-22-vllm-throughput-bench.md.
 """
 
 import inspect

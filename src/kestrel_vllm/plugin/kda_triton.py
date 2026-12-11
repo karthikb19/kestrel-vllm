@@ -13,8 +13,6 @@
 - The conv tail: `kda_kernels.update_tail`.
 
 All take the store's layout (S, H, Dv, Dk) and natural-log per-channel decays, like our mixer.
-See knowledge/decisions/2026-11-22-vllm-throughput-bench.md and
-knowledge/research/kda-kernels/EXPERIMENTS.md.
 """
 
 from dataclasses import dataclass

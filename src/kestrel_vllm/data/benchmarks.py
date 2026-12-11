@@ -1,7 +1,7 @@
 """The benchmark prompt set: DSpark's nine Table 1 benchmarks, as upstream DeepSpec formats them.
 
 Prompts come from DeepSpec's `eval_datasets/*.jsonl` at the vendored commit, so the formatting is
-the paper's own. See knowledge/decisions/2026-11-04-public-benchmark-suite.md.
+the paper's own.
 """
 
 import hashlib

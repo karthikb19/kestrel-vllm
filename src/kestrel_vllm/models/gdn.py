@@ -5,7 +5,6 @@ A prefix state of length n has absorbed context tokens 0..n-1, so prefix 0 is th
 
 The log-decay g is per head, (B, T, H), for GDN, or per key channel, (B, T, H, Dk), for Kimi Delta
 Attention (KDA): every function here takes either, telling them apart by g's rank against k's.
-See knowledge/research/kda-vs-gdn.md.
 """
 
 import torch
