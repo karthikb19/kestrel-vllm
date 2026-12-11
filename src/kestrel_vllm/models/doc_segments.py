@@ -7,8 +7,7 @@ the row into one padded sequence per document with `regroup` and scatter results
 
 A document may start with a head: no-loss prefix context (`DocPacking.head_mask`), with no kept
 anchor inside it. GDN layers absorb the head into a per-document prefix state without gradient
-and scan only the windows from there; `prefix_layout` splits the rows for that
-(knowledge/decisions/2026-11-28-prefix-context-training.md).
+and scan only the windows from there; `prefix_layout` splits the rows for that.
 """
 
 from typing import NamedTuple

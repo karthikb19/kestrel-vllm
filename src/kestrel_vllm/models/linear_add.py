@@ -4,7 +4,7 @@ Tensors follow `gdn.py`: tokens are (B, T, H, D), states (B, H, Dk, Dv), and a p
 length n has absorbed tokens 0..n-1. A read at anchor a is q^T S_a = sum_{t<a} (q . k_t) v_t,
 plain causal linear attention, so a block's read is exactly linear in each write with weight
 q . k_t. With RAttention's softmax feature map, k and q are already phi(x) when they get here
-(`GDNContextMixer` applies it). See knowledge/research/long-range-copying.md section 3a.
+(`GDNContextMixer` applies it).
 """
 
 import torch

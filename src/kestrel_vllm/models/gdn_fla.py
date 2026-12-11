@@ -4,7 +4,7 @@ fla's `chunk_gated_delta_rule` returns per-token outputs o_t = scale * q_t^T S_t
 but no keyframes and no per-anchor reads. Anchor reads are recast as per-token outputs: each
 block query becomes a no-op "query slot" token (k = v = g = beta = 0, so the state is unchanged)
 placed right after context token anchor - 1, and its output is exactly q^T S_anchor. fla's own
-backward then gives every gradient. See knowledge/research/2026-10-29-gdn-fla-scan.md.
+backward then gives every gradient.
 
 A per-channel log-decay g (B, T, H, Dk), Kimi Delta Attention, runs fla's `chunk_kda` instead of
 `chunk_gated_delta_rule` with the same arguments; a slot token's g = 0 is a no-op there too. The

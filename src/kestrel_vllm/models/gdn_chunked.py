@@ -3,12 +3,10 @@
 Same tensors and results as the token loops in `gdn.py`, which stay as the reference. Inside a
 chunk every token's corrected value u_t = beta_t (v_t - k_t^T a_t S_{t-1}) is found at once with
 one unit-lower-triangular solve, so the only Python loop left runs once per chunk, not per token.
-See knowledge/research/gdn-chunked-scan.md for the derivation.
 
 g is per head (B, T, H) for GDN or per key channel (B, T, H, Dk) for KDA (`gdn.per_channel`). Per
 channel, every decay weight exp(G_t - G_s) moves inside the key dot products, so the in-chunk Gram
 matrix costs C x C x Dk per head instead of C x C: fine for CPU tests, while GPUs run fla's kernel.
-See knowledge/research/kda-vs-gdn.md.
 """
 
 from typing import NamedTuple

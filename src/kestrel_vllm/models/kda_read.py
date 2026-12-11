@@ -3,7 +3,7 @@
 The slot path (`gdn_fla.read_at_anchors_varlen`) puts every block query into the scan as a no-op
 token, so the scan runs over T + M * slots tokens. Here the scan runs over the T context tokens
 only, and each query reads the state after token p = anchor - 1 from the chunk-start state h_c of
-p's chunk plus the chunk's earlier writes (knowledge/research/2026-11-20-kda-step-profile.md):
+p's chunk plus the chunk's earlier writes:
 
     q^T S_p = (q * exp(G_p))^T h_c + sum_{s = c0..p} (q . (k_s * exp(G_p - G_s))) v_new_s
 
